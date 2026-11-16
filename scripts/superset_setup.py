@@ -5,6 +5,7 @@
 
 Standard library only: everything goes through Superset's REST API.
 
+0. wait until Superset answers /health (it needs a minute or two after `just up`)
 1. POST /api/v1/security/login            -> access token
 2. one dataset per gold.* table on the "Warehouse Postgres" database
 3. charts (created or updated by name)
@@ -65,6 +66,22 @@ class Superset:
     def list_all(self, resource: str) -> list[dict]:
         q = urllib.parse.quote("(page_size:100)")
         return self.call("GET", f"/api/v1/{resource}/?q={q}")["result"]
+
+
+def wait_until_healthy(base_url: str, timeout_s: int = 300) -> None:
+    """Superset runs `db upgrade` + `init` on start: wait for it before logging in."""
+    deadline = time.time() + timeout_s
+    while True:
+        try:
+            with urllib.request.urlopen(f"{base_url}/health", timeout=10) as resp:
+                if resp.status == 200:
+                    return
+        except (urllib.error.URLError, ConnectionError, TimeoutError):
+            pass
+        if time.time() > deadline:
+            raise SystemExit(f"Superset is not answering at {base_url}/health: is `just up` done?")
+        print("  waiting for Superset to start…")
+        time.sleep(5)
 
 
 # --------------------------------------------------------------------------- datasets
@@ -248,6 +265,7 @@ def main() -> None:
     parser.add_argument("--wait", type=int, default=0, help="seconds to wait for dbt's gold tables")
     args = parser.parse_args()
 
+    wait_until_healthy(BASE_URL)
     api = Superset(BASE_URL)
     api.login(USERNAME, PASSWORD)
     db_id = database_id(api)
