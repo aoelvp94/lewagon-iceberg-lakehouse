@@ -2,7 +2,7 @@
 
 Pipeline de punta a punta para clase:
 
-**landing (JSONL/Parquet en MinIO) → _transfer operator_ → Apache Iceberg → dbt (bronze · silver · gold) en DuckDB y en Postgres → dashboards**
+**landing (JSONL/Parquet en RustFS) → _transfer operator_ → Apache Iceberg → dbt (bronze · silver · gold) en DuckDB y en Postgres → dashboards**
 
 La lógica de negocio es la misma en todas las ramas; lo único que cambia es el orquestador y la herramienta de BI:
 
@@ -14,7 +14,7 @@ La lógica de negocio es la misma en todas las ramas; lo único que cambia es el
 
 Todo se maneja con `just` (`just` a secas lista las recetas).
 
-> 👩‍🎓 **Estudiantes: empiecen por la [guía práctica](docs/guia-estudiantes.md)**: recorrido por cada sistema (MinIO, Prefect, Iceberg, dbt, Postgres, DuckDB, Streamlit, Jupyter), laboratorio con los 4 escenarios y desafíos.
+> 👩‍🎓 **Estudiantes: empiecen por la [guía práctica](docs/guia-estudiantes.md)**: recorrido por cada sistema (RustFS, Prefect, Iceberg, dbt, Postgres, DuckDB, Streamlit, Jupyter), laboratorio con los 4 escenarios y desafíos.
 
 ---
 
@@ -22,7 +22,7 @@ Todo se maneja con `just` (`just` a secas lista las recetas).
 
 ```mermaid
 flowchart LR
-    gen["scripts/generate_data.py<br/>(sistema fuente falso)"] -->|batch=000N| landing[(MinIO<br/>s3://landing/shop)]
+    gen["scripts/generate_data.py<br/>(sistema fuente falso)"] -->|batch=000N| landing[(RustFS<br/>s3://landing/shop)]
     landing -->|task landing_to_iceberg| raw[(Iceberg raw.*<br/>s3://warehouse + catálogo SQL en Postgres)]
     raw -->|plugin iceberg de dbt-duckdb| duck[(DuckDB<br/>bronze · silver · gold)]
     raw -->|task iceberg_to_pg| pgraw[(Postgres raw.*)]
@@ -33,7 +33,7 @@ flowchart LR
 
 * **Transfer**: en `main` es el `LandingToIcebergOperator` de Airflow; acá es la task `landing_to_iceberg` (`flows/lakehouse.py`). Las dos llaman a la misma función, `include/lakehouse/ingest.py` (pyarrow + fsspec + pyiceberg, sin pandas).
 * **Flujo Prefect**: `lakehouse-pipeline` → tasks de ingesta mapeadas por entidad (en paralelo) → subflow `dbt-duckdb` → subflow `dbt-postgres` (copias Iceberg→Postgres + dbt). `PrefectDbtRunner` convierte cada nodo de dbt en una task, como hace Cosmos en Airflow.
-* **Iceberg**: catálogo SQL de pyiceberg guardado en Postgres; datos y metadata en MinIO. Cada batch = un snapshot (con la propiedad `lakehouse.batch-id`), lo que da idempotencia y _time travel_ por batch.
+* **Iceberg**: catálogo SQL de pyiceberg guardado en Postgres; datos y metadata en RustFS. Cada batch = un snapshot (con la propiedad `lakehouse.batch-id`), lo que da idempotencia y _time travel_ por batch.
 * **Dos motores, un proyecto dbt** (`include/dbt/shop`, targets `duckdb` y `postgres`):
   * DuckDB lee Iceberg **directo** → estilo _lakehouse_.
   * Postgres no lee Iceberg → se **copia** el snapshot actual al esquema `raw` → estilo _warehouse_ clásico.
@@ -63,7 +63,7 @@ erDiagram
 ## Arranque rápido
 
 ```bash
-just up           # Prefect server + runner + MinIO + Postgres + Streamlit + Jupyter
+just up           # Prefect server + runner + RustFS + Postgres + Streamlit + Jupyter
 just check        # ✔ / ✘ por cada sistema y cada capa de datos
 just demo-initial # genera el batch inicial y corre el deployment (espera a que termine)
 ```
@@ -72,11 +72,11 @@ just demo-initial # genera el batch inicial y corre el deployment (espera a que 
 |---|---|---|
 | Prefect | http://localhost:4200 | — |
 | Streamlit | http://localhost:8501 | — |
-| MinIO | http://localhost:9001 | minio / minio123 |
+| RustFS | http://localhost:9001/rustfs/console/ | lakehouse / lakehouse123 |
 | Postgres (warehouse) | localhost:5433 | lakehouse / lakehouse |
 | Jupyter | http://localhost:8888 | sin token |
 
-> **¿Airflow (`main`) corriendo al mismo tiempo?** `just side-by-side` mueve todos los puertos de este stack a 1xxxx (Prefect :14200, Streamlit :18501, MinIO :19001, Postgres :15433, Jupyter :18888) y `just default-ports` los vuelve a los estándar. Ver la [guía de orquestadores](https://github.com/aoelvp94/lewagon-iceberg-lakehouse/blob/main/docs/orquestadores.md).
+> **¿Airflow (`main`) corriendo al mismo tiempo?** `just side-by-side` mueve todos los puertos de este stack a 1xxxx (Prefect :14200, Streamlit :18501, RustFS :19001/rustfs/console/, Postgres :15433, Jupyter :18888) y `just default-ports` los vuelve a los estándar. Ver la [guía de orquestadores](https://github.com/aoelvp94/lewagon-iceberg-lakehouse/blob/main/docs/orquestadores.md).
 
 ---
 
@@ -119,7 +119,7 @@ Cada demo genera un batch con id fijo y dispara la ingesta. Después de cada uno
 
 ## Jupyter
 
-`notebooks/explore_lakehouse.ipynb` (`just notebook`): consultas con `jupysql` a Postgres y DuckDB, archivos de MinIO con `s3fs` + `pyarrow`, DuckDB leyendo MinIO con `httpfs` y time travel con `pyiceberg`. `just notebook-check` ejecuta todo el notebook para verificar que sigue andando.
+`notebooks/explore_lakehouse.ipynb` (`just notebook`): consultas con `jupysql` a Postgres y DuckDB, archivos de RustFS con `s3fs` + `pyarrow`, DuckDB leyendo RustFS con `httpfs` y time travel con `pyiceberg`. `just notebook-check` ejecuta todo el notebook para verificar que sigue andando.
 
 ## Airflow vs Prefect (para la discusión)
 
@@ -136,13 +136,13 @@ Cada demo genera un batch con id fijo y dispara la ingesta. Después de cada uno
 ```
 ├── flows/                     # Prefect: flow + Dockerfile del runner
 ├── dashboard/                 # Streamlit
-├── notebooks/                 # Jupyter: jupysql, MinIO, pyiceberg
+├── notebooks/                 # Jupyter: jupysql, RustFS, pyiceberg
 ├── include/
 │   ├── lakehouse/             # lógica compartida (sin orquestador)
 │   ├── dbt/shop/              # proyecto dbt (bronze/silver/gold, 2 targets)
 │   └── data/                  # warehouse.duckdb (ignorado por git)
 ├── scripts/                   # generador de datos + inspector de Iceberg (uv)
-├── infra/                     # init de Postgres/MinIO, imagen de Jupyter
+├── infra/                     # init de Postgres/RustFS, imagen de Jupyter
 ├── tests/                     # pytest (ingesta)
 ├── docker-compose.yml
 └── justfile

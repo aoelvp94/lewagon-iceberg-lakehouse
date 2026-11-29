@@ -3,16 +3,16 @@
 name: lakehouse-prefect
 
 x-lakehouse-env: &lakehouse-env
-  MINIO_ROOT_USER: minio
-  MINIO_ROOT_PASSWORD: minio123
-  MINIO_ENDPOINT: http://minio:9000
+  S3_ACCESS_KEY: lakehouse
+  S3_SECRET_KEY: lakehouse123
+  S3_ENDPOINT: http://rustfs:9000
   LANDING_URI: s3://landing/shop
   PYICEBERG_CATALOG__LAKEHOUSE__TYPE: sql
   PYICEBERG_CATALOG__LAKEHOUSE__URI: postgresql+psycopg2://lakehouse:lakehouse@warehouse-postgres:5432/iceberg_catalog
   PYICEBERG_CATALOG__LAKEHOUSE__WAREHOUSE: s3://warehouse
-  PYICEBERG_CATALOG__LAKEHOUSE__S3__ENDPOINT: http://minio:9000
-  PYICEBERG_CATALOG__LAKEHOUSE__S3__ACCESS_KEY_ID: minio
-  PYICEBERG_CATALOG__LAKEHOUSE__S3__SECRET_ACCESS_KEY: minio123
+  PYICEBERG_CATALOG__LAKEHOUSE__S3__ENDPOINT: http://rustfs:9000
+  PYICEBERG_CATALOG__LAKEHOUSE__S3__ACCESS_KEY_ID: lakehouse
+  PYICEBERG_CATALOG__LAKEHOUSE__S3__SECRET_ACCESS_KEY: lakehouse123
   PYICEBERG_CATALOG__LAKEHOUSE__S3__REGION: us-east-1
   DUCKDB_PATH: /app/include/data/warehouse.duckdb
   WAREHOUSE_PG_HOST: warehouse-postgres
@@ -22,19 +22,25 @@ x-lakehouse-env: &lakehouse-env
   WAREHOUSE_PG_DB: warehouse
 
 services:
-  minio:
-    image: minio/minio:latest
-    command: server /data --console-address ":9001"
-    environment: {MINIO_ROOT_USER: minio, MINIO_ROOT_PASSWORD: minio123}
-    ports: ["${MINIO_PORT:-9000}:9000", "${MINIO_CONSOLE_PORT:-9001}:9001"]
-    volumes: [minio-data:/data]
+  # S3-compatible object storage (open source, Apache 2.0). Console: http://localhost:<port>/rustfs/console/
+  rustfs:
+    image: rustfs/rustfs:1.0.6
+    environment:
+      RUSTFS_ACCESS_KEY: lakehouse
+      RUSTFS_SECRET_KEY: lakehouse123
+      RUSTFS_ADDRESS: ":9000"
+      RUSTFS_CONSOLE_ENABLE: "true"
+      RUSTFS_CONSOLE_ADDRESS: ":9001"
+    ports: ["${RUSTFS_PORT:-9000}:9000", "${RUSTFS_CONSOLE_PORT:-9001}:9001"]
+    volumes: [rustfs-data:/data]
 
-  minio-init:
-    image: minio/mc:latest
-    depends_on: [minio]
-    environment: {MINIO_ROOT_USER: minio, MINIO_ROOT_PASSWORD: minio123}
-    volumes: [./infra/minio-init.sh:/minio-init.sh:ro]
-    entrypoint: ["/bin/sh", "/minio-init.sh"]
+  # One-shot: creates the landing + warehouse buckets with the AWS CLI
+  rustfs-init:
+    image: amazon/aws-cli:2.40.3
+    depends_on: [rustfs]
+    environment: {AWS_ACCESS_KEY_ID: lakehouse, AWS_SECRET_ACCESS_KEY: lakehouse123, AWS_DEFAULT_REGION: us-east-1}
+    volumes: [./infra/rustfs-init.sh:/rustfs-init.sh:ro]
+    entrypoint: ["/bin/sh", "/rustfs-init.sh"]
 
   warehouse-postgres:
     image: postgres:18
@@ -69,7 +75,7 @@ services:
     depends_on:
       prefect-server: {condition: service_healthy}
       warehouse-postgres: {condition: service_healthy}
-      minio-init: {condition: service_completed_successfully}
+      rustfs-init: {condition: service_completed_successfully}
 
   streamlit:
     build: ./dashboard
@@ -88,15 +94,15 @@ services:
     command: start-notebook.py --IdentityProvider.token='' --ServerApp.password=''
     environment:
       <<: *lakehouse-env
-      AWS_ACCESS_KEY_ID: minio
-      AWS_SECRET_ACCESS_KEY: minio123
+      AWS_ACCESS_KEY_ID: lakehouse
+      AWS_SECRET_ACCESS_KEY: lakehouse123
     ports: ["${JUPYTER_PORT:-8888}:8888"]
-    depends_on: [warehouse-postgres, minio]
+    depends_on: [warehouse-postgres, rustfs]
     volumes:
       - ./notebooks:/home/jovyan/notebooks
       - ./include/data:/data:ro
 
 volumes:
-  minio-data:
+  rustfs-data:
   warehouse-pg:
   prefect-data:

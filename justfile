@@ -5,22 +5,22 @@ set shell := ["bash", "-euo", "pipefail", "-c"]
 # .env holds the host ports (written by `just side-by-side`); docker compose reads it too
 set dotenv-load
 
-minio_port := env("MINIO_PORT", "9000")
-minio_console_port := env("MINIO_CONSOLE_PORT", "9001")
+rustfs_port := env("RUSTFS_PORT", "9000")
+rustfs_console_port := env("RUSTFS_CONSOLE_PORT", "9001")
 pg_port := env("PG_PORT", "5433")
 prefect_port := env("PREFECT_PORT", "4200")
 streamlit_port := env("STREAMLIT_PORT", "8501")
 jupyter_port := env("JUPYTER_PORT", "8888")
 
 # Host-side view of the stack (scripts run on your laptop, not in containers)
-export MINIO_ENDPOINT := "http://localhost:" + minio_port
+export S3_ENDPOINT := "http://localhost:" + rustfs_port
 export LANDING_URI := "s3://landing/shop"
 export PYICEBERG_CATALOG__LAKEHOUSE__TYPE := "sql"
 export PYICEBERG_CATALOG__LAKEHOUSE__URI := "postgresql+psycopg2://lakehouse:lakehouse@localhost:" + pg_port + "/iceberg_catalog"
 export PYICEBERG_CATALOG__LAKEHOUSE__WAREHOUSE := "s3://warehouse"
-export PYICEBERG_CATALOG__LAKEHOUSE__S3__ENDPOINT := MINIO_ENDPOINT
-export PYICEBERG_CATALOG__LAKEHOUSE__S3__ACCESS_KEY_ID := "minio"
-export PYICEBERG_CATALOG__LAKEHOUSE__S3__SECRET_ACCESS_KEY := "minio123"
+export PYICEBERG_CATALOG__LAKEHOUSE__S3__ENDPOINT := S3_ENDPOINT
+export PYICEBERG_CATALOG__LAKEHOUSE__S3__ACCESS_KEY_ID := "lakehouse"
+export PYICEBERG_CATALOG__LAKEHOUSE__S3__SECRET_ACCESS_KEY := "lakehouse123"
 export PYICEBERG_CATALOG__LAKEHOUSE__S3__REGION := "us-east-1"
 
 default:
@@ -32,7 +32,7 @@ setup:
     @mkdir -p include/data
     @echo "✔ nothing else to configure (credentials live in docker-compose.yml)"
 
-# Start Prefect server + runner + MinIO + Postgres + Streamlit + Jupyter
+# Start Prefect server + runner + RustFS + Postgres + Streamlit + Jupyter
 up: setup
     docker compose up -d --build
     @just urls
@@ -54,13 +54,13 @@ logs service="runner":
 urls:
     @echo "Prefect    http://localhost:{{ prefect_port }}"
     @echo "Streamlit  http://localhost:{{ streamlit_port }}"
-    @echo "MinIO      http://localhost:{{ minio_console_port }}   (minio / minio123)"
+    @echo "RustFS     http://localhost:{{ rustfs_console_port }}/rustfs/console/   (lakehouse / lakehouse123)"
     @echo "Postgres   localhost:{{ pg_port }}          (lakehouse / lakehouse, db=warehouse)"
     @echo "Jupyter    http://localhost:{{ jupyter_port }}/lab/tree/notebooks/explore_lakehouse.ipynb"
 
 # Run next to the Airflow stack (main): move every host port to 1xxxx. Then: just up
 side-by-side:
-    printf 'MINIO_PORT=19000\nMINIO_CONSOLE_PORT=19001\nPG_PORT=15433\nPREFECT_PORT=14200\nSTREAMLIT_PORT=18501\nJUPYTER_PORT=18888\n' > .env
+    printf 'RUSTFS_PORT=19000\nRUSTFS_CONSOLE_PORT=19001\nPG_PORT=15433\nPREFECT_PORT=14200\nSTREAMLIT_PORT=18501\nJUPYTER_PORT=18888\n' > .env
     @echo "✔ .env written: ports 1xxxx. Run: just down && just up"
 
 # Back to the standard ports (when this is the only stack running). Then: just up
@@ -76,7 +76,7 @@ check:
     http() { [ "$(curl -s -o /dev/null -w '%{http_code}' "$2")" = 200 ] && ok "$1" "$2" || ko "$1" "$2 (not answering: just up)"; }
     echo "Services"
     http "Prefect"   http://localhost:{{ prefect_port }}/api/health
-    http "MinIO"     http://localhost:{{ minio_port }}/minio/health/live
+    http "RustFS"     http://localhost:{{ rustfs_port }}/health
     http "Jupyter"   http://localhost:{{ jupyter_port }}/api
     http "Streamlit" http://localhost:{{ streamlit_port }}/_stcore/health
     docker compose exec -T warehouse-postgres pg_isready -q -U lakehouse -d warehouse 2>/dev/null && ok "Postgres" "localhost:{{ pg_port }}" || ko "Postgres" "localhost:{{ pg_port }}"
@@ -166,7 +166,7 @@ dedup-check:
 
 # ─── notebooks ──────────────────────────────────────────────────────────────
 
-# Open the exploration notebook (jupysql on Postgres + DuckDB, files in MinIO)
+# Open the exploration notebook (jupysql on Postgres + DuckDB, files in RustFS)
 notebook:
     open "http://localhost:{{ jupyter_port }}/lab/tree/notebooks/explore_lakehouse.ipynb" || echo "http://localhost:{{ jupyter_port }}/lab/tree/notebooks/explore_lakehouse.ipynb"
 
