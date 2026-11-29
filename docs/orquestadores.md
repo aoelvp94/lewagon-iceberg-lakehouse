@@ -20,7 +20,7 @@ Lo que **no** cambia (y por eso los números tienen que dar idénticos en los tr
 
 ```mermaid
 flowchart LR
-    gen[generate_data.py] --> landing[(MinIO landing)]
+    gen[generate_data.py] --> landing[(RustFS landing)]
     landing -->|ingesta en paralelo, 1 por entidad| raw[(Iceberg raw.*)]
     raw -->|dbt-duckdb lee Iceberg| duck[(DuckDB bronze/silver/gold)]
     raw -->|copia| pgraw[(Postgres raw.*)] --> pg[(Postgres bronze/silver/gold)]
@@ -59,7 +59,7 @@ just up
 |---|---|---|---|
 | Orquestador | http://localhost:8080 | http://localhost:4200 | http://localhost:8080 (admin@kestra.io / Admin1234) |
 | BI | Superset http://localhost:8088 (admin / admin) | Streamlit http://localhost:8501 | Metabase http://localhost:3000 (admin@lewagon.example / LeWagon2026!) |
-| MinIO | http://localhost:9001 | http://localhost:9001 | http://localhost:9001 |
+| RustFS | http://localhost:9001/rustfs/console/ | http://localhost:9001/rustfs/console/ | http://localhost:9001/rustfs/console/ |
 | Postgres | localhost:5433 | localhost:5433 | localhost:5433 |
 | Jupyter | http://localhost:8888 | http://localhost:8888 | http://localhost:8888 |
 
@@ -90,7 +90,7 @@ muestran los puertos de cada stack.
 |---|---|---|---|
 | Orquestador | http://localhost:8080 | http://localhost:14200 | http://localhost:28080 |
 | BI | http://localhost:8088 (Superset) · http://localhost:8501 (Streamlit) | http://localhost:18501 (Streamlit) | http://localhost:23000 (Metabase) |
-| MinIO consola | http://localhost:9001 | http://localhost:19001 | http://localhost:29001 |
+| RustFS consola | http://localhost:9001/rustfs/console/ | http://localhost:19001/rustfs/console/ | http://localhost:29001/rustfs/console/ |
 | Postgres | localhost:5433 | localhost:15433 | localhost:25433 |
 | Jupyter | http://localhost:8888 | http://localhost:18888 | http://localhost:28888 |
 

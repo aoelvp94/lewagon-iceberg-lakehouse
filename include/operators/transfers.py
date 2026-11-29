@@ -34,7 +34,7 @@ class LandingToIcebergOperator(BaseOperator):
         *,
         entity: str,
         source_uri: str,
-        source_conn_id: str | None = "minio",
+        source_conn_id: str | None = "object_storage",
         mode: str = "append",
         catalog_name: str = "lakehouse",
         **kwargs: Any,

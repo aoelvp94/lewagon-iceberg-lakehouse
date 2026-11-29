@@ -2,7 +2,7 @@
 # requires-python = ">=3.11"
 # dependencies = ["pyiceberg[sql-postgres,pyarrow,s3fs]>=0.11"]
 # ///
-"""Look inside the Iceberg tables from your laptop (talks to MinIO + the Postgres catalog).
+"""Look inside the Iceberg tables from your laptop (talks to RustFS + the Postgres catalog).
 
     uv run scripts/iceberg_inspect.py tables
     uv run scripts/iceberg_inspect.py schema raw.customers
@@ -25,8 +25,8 @@ HOST_DEFAULTS = {
     "uri": "postgresql+psycopg2://lakehouse:lakehouse@localhost:5433/iceberg_catalog",
     "warehouse": "s3://warehouse",
     "s3.endpoint": "http://localhost:9000",
-    "s3.access-key-id": os.getenv("MINIO_ROOT_USER", "minio"),
-    "s3.secret-access-key": os.getenv("MINIO_ROOT_PASSWORD", "minio123"),
+    "s3.access-key-id": os.getenv("S3_ACCESS_KEY", "lakehouse"),
+    "s3.secret-access-key": os.getenv("S3_SECRET_KEY", "lakehouse123"),
     "s3.region": "us-east-1",
 }
 

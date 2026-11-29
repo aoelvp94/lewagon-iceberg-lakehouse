@@ -1,4 +1,4 @@
-# JupyterLab for exploring the lakehouse: jupysql (Postgres + DuckDB) and MinIO (s3fs / pyiceberg).
+# JupyterLab for exploring the lakehouse: jupysql (Postgres + DuckDB) and RustFS (s3fs / pyiceberg).
 FROM quay.io/jupyter/minimal-notebook:python-3.12
 RUN pip install --no-cache-dir \
       "jupysql>=0.11" \

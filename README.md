@@ -2,7 +2,7 @@
 
 Pipeline de punta a punta para clase:
 
-**landing (JSONL/Parquet en MinIO) → _transfer operator_ → Apache Iceberg → dbt (bronze · silver · gold) en DuckDB y en Postgres → dashboards**
+**landing (JSONL/Parquet en RustFS) → _transfer operator_ → Apache Iceberg → dbt (bronze · silver · gold) en DuckDB y en Postgres → dashboards**
 
 La lógica de negocio es la misma en todas las ramas; lo único que cambia es el orquestador y la herramienta de BI:
 
@@ -14,7 +14,7 @@ La lógica de negocio es la misma en todas las ramas; lo único que cambia es el
 
 Todo se maneja con `just` (`just` a secas lista las recetas).
 
-> 👩‍🎓 **Estudiantes: empiecen por la [guía práctica](docs/guia-estudiantes.md)**: recorrido por cada sistema (MinIO, Airflow, Iceberg, dbt, Postgres, DuckDB, Superset, Streamlit, Jupyter), laboratorio con los 4 escenarios y desafíos.
+> 👩‍🎓 **Estudiantes: empiecen por la [guía práctica](docs/guia-estudiantes.md)**: recorrido por cada sistema (RustFS, Airflow, Iceberg, dbt, Postgres, DuckDB, Superset, Streamlit, Jupyter), laboratorio con los 4 escenarios y desafíos.
 
 > 🔀 **¿Airflow, Prefect o Kestra?** La [guía de orquestadores](docs/orquestadores.md) compara cómo cada uno orquesta la ingesta y dbt, con capturas, y explica cómo correr uno solo o los tres a la vez (`just worktrees`).
 
@@ -24,7 +24,7 @@ Todo se maneja con `just` (`just` a secas lista las recetas).
 
 ```mermaid
 flowchart LR
-    gen["scripts/generate_data.py<br/>(sistema fuente falso)"] -->|batch=000N| landing[(MinIO<br/>s3://landing/shop)]
+    gen["scripts/generate_data.py<br/>(sistema fuente falso)"] -->|batch=000N| landing[(RustFS<br/>s3://landing/shop)]
     landing -->|LandingToIcebergOperator| raw[(Iceberg raw.*<br/>s3://warehouse + catálogo SQL en Postgres)]
     raw -->|plugin iceberg de dbt-duckdb| duck[(DuckDB<br/>bronze · silver · gold)]
     raw -->|IcebergToPostgresOperator| pgraw[(Postgres raw.*)]
@@ -34,7 +34,7 @@ flowchart LR
 ```
 
 * **Transfer operator** (`include/operators/transfers.py`): `LandingToIcebergOperator` sigue la convención de los providers de Airflow (`<Origen>To<Destino>Operator`). Toda la lógica está en `include/lakehouse/` (pyarrow + fsspec + pyiceberg, sin pandas) para que Prefect y Kestra ejecuten exactamente el mismo código.
-* **Iceberg**: catálogo SQL de pyiceberg guardado en Postgres; datos y metadata en MinIO. Cada batch = un snapshot (con la propiedad `lakehouse.batch-id`), lo que da idempotencia y _time travel_ por batch.
+* **Iceberg**: catálogo SQL de pyiceberg guardado en Postgres; datos y metadata en RustFS. Cada batch = un snapshot (con la propiedad `lakehouse.batch-id`), lo que da idempotencia y _time travel_ por batch.
 * **Dos motores, un proyecto dbt** (`include/dbt/shop`, targets `duckdb` y `postgres`):
   * DuckDB lee Iceberg **directo** → estilo _lakehouse_.
   * Postgres no lee Iceberg → se **copia** el snapshot actual al esquema `raw` → estilo _warehouse_ clásico.
@@ -65,7 +65,7 @@ erDiagram
 
 ```bash
 just setup        # crea .env
-just up           # Airflow + MinIO + Postgres + Superset + Jupyter + Streamlit
+just up           # Airflow + RustFS + Postgres + Superset + Jupyter + Streamlit
 just check        # ✔ / ✘ por cada sistema y cada capa de datos
 just demo-initial # genera el batch inicial, dispara la ingesta y arma los dashboards de Superset
 ```
@@ -75,7 +75,7 @@ just demo-initial # genera el batch inicial, dispara la ingesta y arma los dashb
 | Servicio | URL | Usuario |
 |---|---|---|
 | Airflow | http://localhost:8080 | — |
-| MinIO | http://localhost:9001 | minio / minio123 |
+| RustFS | http://localhost:9001/rustfs/console/ | lakehouse / lakehouse123 |
 | Superset | http://localhost:8088 | admin / admin |
 | Postgres (warehouse) | localhost:5433 | lakehouse / lakehouse |
 | Jupyter | http://localhost:8888 | sin token |
@@ -135,7 +135,7 @@ lateral). `just dashboard` la abre en http://localhost:8080/plugin/lakehouse-das
 ## Jupyter
 
 `notebooks/explore_lakehouse.ipynb` (`just notebook`): consultas con `jupysql` a Postgres y DuckDB,
-archivos de MinIO con `s3fs` + `pyarrow`, DuckDB leyendo MinIO con `httpfs` y time travel con
+archivos de RustFS con `s3fs` + `pyarrow`, DuckDB leyendo RustFS con `httpfs` y time travel con
 `pyiceberg`. `just notebook-check` ejecuta todo el notebook para verificar que sigue andando.
 
 ## Estructura
@@ -149,9 +149,9 @@ archivos de MinIO con `s3fs` + `pyarrow`, DuckDB leyendo MinIO con `httpfs` y ti
 │   └── data/                  # warehouse.duckdb (ignorado por git)
 ├── plugins/                   # plugin de Airflow: dashboard de Streamlit embebido
 ├── dashboard/                 # app de Streamlit sobre gold (DuckDB / Postgres)
-├── notebooks/                 # Jupyter: jupysql, MinIO, pyiceberg
+├── notebooks/                 # Jupyter: jupysql, RustFS, pyiceberg
 ├── scripts/                   # generador de datos, inspector de Iceberg, setup de Superset
-├── infra/                     # init de Postgres/MinIO, imágenes de Superset y Jupyter
+├── infra/                     # init de Postgres/RustFS, imágenes de Superset y Jupyter
 ├── tests/                     # pytest (ingesta) + integridad de DAGs
 ├── docker-compose.override.yml
 └── justfile

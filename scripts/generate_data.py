@@ -165,9 +165,9 @@ def filesystem(landing: str):
     if landing.startswith("s3://"):
         return fsspec.filesystem(
             "s3",
-            key=os.getenv("MINIO_ROOT_USER", "minio"),
-            secret=os.getenv("MINIO_ROOT_PASSWORD", "minio123"),
-            client_kwargs={"endpoint_url": os.getenv("MINIO_ENDPOINT", "http://localhost:9000")},
+            key=os.getenv("S3_ACCESS_KEY", "lakehouse"),
+            secret=os.getenv("S3_SECRET_KEY", "lakehouse123"),
+            client_kwargs={"endpoint_url": os.getenv("S3_ENDPOINT", "http://localhost:9000")},
         ), landing.removeprefix("s3://")
     path = landing.removeprefix("file://")
     return fsspec.filesystem("file", auto_mkdir=True), path

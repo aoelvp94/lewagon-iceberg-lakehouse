@@ -34,7 +34,7 @@ def lakehouse_ingest():
     loads = LandingToIcebergOperator.partial(
         task_id="landing_to_iceberg",
         source_uri="{{ var.value.get('landing_uri', 's3://landing/shop') }}",
-        source_conn_id="minio",
+        source_conn_id="object_storage",
         mode="{{ params.mode }}",
         map_index_template="{{ task.entity }}",  # label each instance in the UI
     ).expand(entity=list(ENTITIES))

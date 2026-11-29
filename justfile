@@ -4,7 +4,7 @@
 set shell := ["bash", "-euo", "pipefail", "-c"]
 
 # Host-side view of the stack (scripts run on your laptop, not in containers)
-export MINIO_ENDPOINT := "http://localhost:9000"
+export S3_ENDPOINT := "http://localhost:9000"
 export LANDING_URI := "s3://landing/shop"
 
 default:
@@ -18,7 +18,7 @@ setup:
     @mkdir -p include/data
     @echo "✔ .env ready. Next: just up"
 
-# Start Airflow + MinIO + Postgres + Superset
+# Start Airflow + RustFS + Postgres + Superset
 up: setup build-images
     @# start from stopped: on a running project the Astro CLI moves Airflow to a random port
     -@astro dev stop >/dev/null 2>&1
@@ -50,7 +50,7 @@ logs:
 # Where everything lives
 urls:
     @echo "Airflow    http://localhost:8080"
-    @echo "MinIO      http://localhost:9001   (minio / minio123)"
+    @echo "RustFS     http://localhost:9001/rustfs/console/   (lakehouse / lakehouse123)"
     @echo "Superset   http://localhost:8088   (admin / admin)"
     @echo "Postgres   localhost:5433          (lakehouse / lakehouse, db=warehouse)"
     @echo "Jupyter    http://localhost:8888/lab/tree/notebooks/explore_lakehouse.ipynb"
@@ -64,7 +64,7 @@ check:
     http() { [ "$(curl -s -o /dev/null -w '%{http_code}' "$2")" = 200 ] && ok "$1" "$2" || ko "$1" "$2 (not answering: just up)"; }
     echo "Services"
     http "Airflow"   http://localhost:8080/api/v2/monitor/health
-    http "MinIO"     http://localhost:9000/minio/health/live
+    http "RustFS"     http://localhost:9000/health
     http "Superset"  http://localhost:8088/health
     http "Jupyter"   http://localhost:8888/api
     http "Streamlit" http://localhost:8501/_stcore/health
@@ -177,7 +177,7 @@ dedup-check:
 
 # ─── notebooks ──────────────────────────────────────────────────────────────
 
-# Open the exploration notebook (jupysql on Postgres + DuckDB, files in MinIO)
+# Open the exploration notebook (jupysql on Postgres + DuckDB, files in RustFS)
 notebook:
     open "http://localhost:8888/lab/tree/notebooks/explore_lakehouse.ipynb" || echo "http://localhost:8888/lab/tree/notebooks/explore_lakehouse.ipynb"
 
@@ -196,8 +196,8 @@ dbt *args:
     PYICEBERG_CATALOG__LAKEHOUSE__URI=postgresql+psycopg2://lakehouse:lakehouse@localhost:5433/iceberg_catalog \
     PYICEBERG_CATALOG__LAKEHOUSE__WAREHOUSE=s3://warehouse \
     PYICEBERG_CATALOG__LAKEHOUSE__S3__ENDPOINT=http://localhost:9000 \
-    PYICEBERG_CATALOG__LAKEHOUSE__S3__ACCESS_KEY_ID=minio \
-    PYICEBERG_CATALOG__LAKEHOUSE__S3__SECRET_ACCESS_KEY=minio123 \
+    PYICEBERG_CATALOG__LAKEHOUSE__S3__ACCESS_KEY_ID=lakehouse \
+    PYICEBERG_CATALOG__LAKEHOUSE__S3__SECRET_ACCESS_KEY=lakehouse123 \
     PYICEBERG_CATALOG__LAKEHOUSE__S3__REGION=us-east-1 \
     uv run --with "dbt-core>=1.11,<2" --with "dbt-duckdb>=1.10" --with "dbt-postgres>=1.10" \
       --with "pyiceberg[sql-postgres,pyarrow,s3fs]>=0.11.1" dbt {{ args }} --profiles-dir .

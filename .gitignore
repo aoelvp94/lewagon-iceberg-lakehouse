@@ -24,7 +24,7 @@ standalone_admin_password.txt
 .astro/*.lock
 .astro/test_dags_*
 
-# ── Data written by the stack (Iceberg lives in MinIO, DuckDB file here) ───
+# ── Data written by the stack (Iceberg lives in RustFS, DuckDB file here) ───
 include/data/*
 !include/data/.gitkeep
 *.duckdb
