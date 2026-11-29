@@ -10,6 +10,7 @@ import pendulum
 from airflow.sdk import dag, task
 
 from include.assets import ICEBERG_RAW
+from include.dag_defaults import DEFAULT_ARGS
 from include.lakehouse.entities import ENTITIES
 from include.operators.transfers import LandingToIcebergOperator
 
@@ -18,6 +19,7 @@ from include.operators.transfers import LandingToIcebergOperator
     schedule=None,
     start_date=pendulum.datetime(2026, 1, 1, tz="UTC"),
     catchup=False,
+    default_args=DEFAULT_ARGS,
     tags=["lakehouse", "ingest", "iceberg"],
     params={"mode": "append"},  # try "upsert" from the trigger form
     doc_md=__doc__,

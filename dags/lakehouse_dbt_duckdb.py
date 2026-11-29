@@ -11,6 +11,7 @@ from airflow.sdk import dag
 from cosmos import DbtTaskGroup
 
 from include.assets import ICEBERG_RAW
+from include.dag_defaults import DEFAULT_ARGS
 from include.cosmos_config import execution_config, profile, project_config, render_config
 
 
@@ -18,6 +19,7 @@ from include.cosmos_config import execution_config, profile, project_config, ren
     schedule=[ICEBERG_RAW],
     start_date=pendulum.datetime(2026, 1, 1, tz="UTC"),
     catchup=False,
+    default_args=DEFAULT_ARGS,
     max_active_runs=1,
     max_active_tasks=1,  # DuckDB = one writer per file
     tags=["lakehouse", "dbt", "duckdb", "cosmos"],

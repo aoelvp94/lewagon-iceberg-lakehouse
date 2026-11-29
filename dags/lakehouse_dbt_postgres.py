@@ -12,6 +12,7 @@ from airflow.sdk import dag
 from cosmos import DbtTaskGroup
 
 from include.assets import ICEBERG_RAW
+from include.dag_defaults import DEFAULT_ARGS
 from include.cosmos_config import execution_config, profile, project_config, render_config
 from include.lakehouse.entities import ENTITIES
 from include.operators.transfers import IcebergToPostgresOperator
@@ -21,6 +22,7 @@ from include.operators.transfers import IcebergToPostgresOperator
     schedule=[ICEBERG_RAW],
     start_date=pendulum.datetime(2026, 1, 1, tz="UTC"),
     catchup=False,
+    default_args=DEFAULT_ARGS,
     max_active_runs=1,
     tags=["lakehouse", "dbt", "postgres", "cosmos"],
     doc_md=__doc__,
