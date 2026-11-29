@@ -15,6 +15,8 @@ default:
 # First time only: create .env from the example
 setup:
     @test -f .env || cp .env.example .env
+    @missing=$(comm -23 <(grep -o '^[A-Z_]*=' .env.example | sort) <(grep -o '^[A-Z_]*=' .env | sort) | tr -d '=' | tr '\n' ' '); \
+      [ -z "$missing" ] || echo "⚠ your .env is older than .env.example (missing: $missing). Run: rm .env && just setup"
     @mkdir -p include/data
     @echo "✔ .env ready. Next: just up"
 
