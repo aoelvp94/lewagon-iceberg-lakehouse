@@ -63,7 +63,7 @@ check:
     #!/usr/bin/env bash
     ok()  { printf "  \033[32m✔\033[0m %-22s %s\n" "$1" "$2"; }
     ko()  { printf "  \033[31m✘\033[0m %-22s %s\n" "$1" "$2"; }
-    http() { [ "$(curl -s -o /dev/null -w '%{http_code}' "$2")" = 200 ] && ok "$1" "$2" || ko "$1" "$2 (not answering: just up)"; }
+    http() { [ "$(curl -s -o /dev/null -w '%{http_code}' "$2")" = 200 ] && ok "$1" "$2" || ko "$1" "$2 (not answering: it may still be starting, wait a minute; otherwise just up)"; }
     echo "Services"
     http "Airflow"   http://localhost:8080/api/v2/monitor/health
     http "RustFS"     http://localhost:9000/health

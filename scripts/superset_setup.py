@@ -68,8 +68,11 @@ class Superset:
         return self.call("GET", f"/api/v1/{resource}/?q={q}")["result"]
 
 
-def wait_until_healthy(base_url: str, timeout_s: int = 300) -> None:
-    """Superset runs `db upgrade` + `init` on start: wait for it before logging in."""
+def wait_until_healthy(base_url: str, timeout_s: int = 1200) -> None:
+    """Superset runs `db upgrade` + `init` on start: wait for it before logging in.
+
+    The very first start applies every migration and can take several minutes on a busy laptop.
+    """
     deadline = time.time() + timeout_s
     while True:
         try:
@@ -79,8 +82,9 @@ def wait_until_healthy(base_url: str, timeout_s: int = 300) -> None:
         except (urllib.error.URLError, ConnectionError, TimeoutError):
             pass
         if time.time() > deadline:
-            raise SystemExit(f"Superset is not answering at {base_url}/health: is `just up` done?")
-        print("  waiting for Superset to start…")
+            raise SystemExit(f"Superset is not answering at {base_url}/health after {timeout_s // 60} min: "
+                             "check `docker ps` / `just logs`, then run `just superset-setup` again")
+        print("  waiting for Superset to start (the first start takes a few minutes)…")
         time.sleep(5)
 
 
