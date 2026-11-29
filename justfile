@@ -5,8 +5,8 @@ set shell := ["bash", "-euo", "pipefail", "-c"]
 # .env holds the host ports (written by `just side-by-side`); docker compose reads it too
 set dotenv-load
 
-minio_port := env("MINIO_PORT", "9000")
-minio_console_port := env("MINIO_CONSOLE_PORT", "9001")
+rustfs_port := env("RUSTFS_PORT", "9000")
+rustfs_console_port := env("RUSTFS_CONSOLE_PORT", "9001")
 pg_port := env("PG_PORT", "5433")
 kestra_port := env("KESTRA_PORT", "8080")
 metabase_port := env("METABASE_PORT", "3000")
@@ -14,16 +14,16 @@ jupyter_port := env("JUPYTER_PORT", "8888")
 kestra_auth := "admin@kestra.io:Admin1234"
 
 # Host-side view of the stack (scripts run on your laptop, not in containers)
-export MINIO_ENDPOINT := "http://localhost:" + minio_port
+export S3_ENDPOINT := "http://localhost:" + rustfs_port
 export LANDING_URI := "s3://landing/shop"
 export KESTRA_URL := "http://localhost:" + kestra_port
 export METABASE_URL := "http://localhost:" + metabase_port
 export PYICEBERG_CATALOG__LAKEHOUSE__TYPE := "sql"
 export PYICEBERG_CATALOG__LAKEHOUSE__URI := "postgresql+psycopg2://lakehouse:lakehouse@localhost:" + pg_port + "/iceberg_catalog"
 export PYICEBERG_CATALOG__LAKEHOUSE__WAREHOUSE := "s3://warehouse"
-export PYICEBERG_CATALOG__LAKEHOUSE__S3__ENDPOINT := MINIO_ENDPOINT
-export PYICEBERG_CATALOG__LAKEHOUSE__S3__ACCESS_KEY_ID := "minio"
-export PYICEBERG_CATALOG__LAKEHOUSE__S3__SECRET_ACCESS_KEY := "minio123"
+export PYICEBERG_CATALOG__LAKEHOUSE__S3__ENDPOINT := S3_ENDPOINT
+export PYICEBERG_CATALOG__LAKEHOUSE__S3__ACCESS_KEY_ID := "lakehouse"
+export PYICEBERG_CATALOG__LAKEHOUSE__S3__SECRET_ACCESS_KEY := "lakehouse123"
 export PYICEBERG_CATALOG__LAKEHOUSE__S3__REGION := "us-east-1"
 
 default:
@@ -35,7 +35,7 @@ setup:
     @mkdir -p include/data /tmp/kestra-wd
     @echo "✔ nothing else to configure (credentials live in docker-compose.yml)"
 
-# Start Kestra + MinIO + Postgres + Metabase + Jupyter (and build the task image)
+# Start Kestra + RustFS + Postgres + Metabase + Jupyter (and build the task image)
 up: setup
     docker compose up -d --build
     @echo "waiting for Kestra…"; until curl -sfu {{ kestra_auth }} -o /dev/null "$KESTRA_URL/api/v1/main/flows/search"; do sleep 3; done
@@ -61,13 +61,13 @@ logs service="kestra":
 urls:
     @echo "Kestra     http://localhost:{{ kestra_port }}   (admin@kestra.io / Admin1234)"
     @echo "Metabase   http://localhost:{{ metabase_port }}   (admin@lewagon.example / LeWagon2026!)"
-    @echo "MinIO      http://localhost:{{ minio_console_port }}   (minio / minio123)"
+    @echo "RustFS     http://localhost:{{ rustfs_console_port }}/rustfs/console/   (lakehouse / lakehouse123)"
     @echo "Postgres   localhost:{{ pg_port }}          (lakehouse / lakehouse, db=warehouse)"
     @echo "Jupyter    http://localhost:{{ jupyter_port }}/lab/tree/notebooks/explore_lakehouse.ipynb"
 
 # Run next to the Airflow (main) and Prefect stacks: move every host port to 2xxxx. Then: just up
 side-by-side:
-    printf 'MINIO_PORT=29000\nMINIO_CONSOLE_PORT=29001\nPG_PORT=25433\nKESTRA_PORT=28080\nMETABASE_PORT=23000\nJUPYTER_PORT=28888\n' > .env
+    printf 'RUSTFS_PORT=29000\nRUSTFS_CONSOLE_PORT=29001\nPG_PORT=25433\nKESTRA_PORT=28080\nMETABASE_PORT=23000\nJUPYTER_PORT=28888\n' > .env
     @echo "✔ .env written: ports 2xxxx. Run: just down && just up"
 
 # Back to the standard ports (when this is the only stack running). Then: just up
@@ -83,7 +83,7 @@ check:
     http() { [ "$(curl -s -o /dev/null -w '%{http_code}' ${3:-} "$2")" = 200 ] && ok "$1" "$2" || ko "$1" "$2 (not answering: just up)"; }
     echo "Services"
     http "Kestra"    http://localhost:{{ kestra_port }}/api/v1/main/flows/search "-u {{ kestra_auth }}"
-    http "MinIO"     http://localhost:{{ minio_port }}/minio/health/live
+    http "RustFS"     http://localhost:{{ rustfs_port }}/health
     http "Metabase"  http://localhost:{{ metabase_port }}/api/health
     http "Jupyter"   http://localhost:{{ jupyter_port }}/api
     docker compose exec -T warehouse-postgres pg_isready -q -U lakehouse -d warehouse 2>/dev/null && ok "Postgres" "localhost:{{ pg_port }}" || ko "Postgres" "localhost:{{ pg_port }}"
@@ -188,7 +188,7 @@ dedup-check:
 
 # ─── notebooks ──────────────────────────────────────────────────────────────
 
-# Open the exploration notebook (jupysql on Postgres + DuckDB, files in MinIO)
+# Open the exploration notebook (jupysql on Postgres + DuckDB, files in RustFS)
 notebook:
     open "http://localhost:{{ jupyter_port }}/lab/tree/notebooks/explore_lakehouse.ipynb" || echo "http://localhost:{{ jupyter_port }}/lab/tree/notebooks/explore_lakehouse.ipynb"
 

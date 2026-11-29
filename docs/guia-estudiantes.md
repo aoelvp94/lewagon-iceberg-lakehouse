@@ -23,7 +23,7 @@ Si es la primera vez, todavía no hay datos: `just check` va a marcar ✘ en *Da
 
 | Sistema | Para qué está | URL | Usuario |
 |---|---|---|---|
-| **MinIO** | Object storage (S3): archivos fuente y archivos de Iceberg | http://localhost:9001 | minio / minio123 |
+| **RustFS** | Object storage (S3): archivos fuente y archivos de Iceberg | http://localhost:9001/rustfs/console/ | lakehouse / lakehouse123 |
 | **Kestra** | Orquesta: ingesta → Iceberg → dbt | http://localhost:8080 | admin@kestra.io / Admin1234 |
 | **Postgres** | Catálogo de Iceberg + warehouse (raw, bronze, silver, gold) | localhost:5433 | lakehouse / lakehouse |
 | **DuckDB** | El mismo medallion, construido leyendo Iceberg directo | `include/data/warehouse.duckdb` | — |
@@ -35,7 +35,7 @@ Si es la primera vez, todavía no hay datos: `just check` va a marcar ✘ en *Da
 ### El recorrido de un dato
 
 ```
-generate_data.py ──► MinIO landing/ ──► flow lakehouse_ingest ───► Iceberg raw.* (MinIO warehouse/ + catálogo en Postgres)
+generate_data.py ──► RustFS landing/ ──► flow lakehouse_ingest ───► Iceberg raw.* (RustFS warehouse/ + catálogo en Postgres)
                                                                           │
                                 ┌─────────────────────────────────────────┴──────────────────────┐
                                 ▼                                                                ▼
@@ -54,7 +54,7 @@ generate_data.py ──► MinIO landing/ ──► flow lakehouse_ingest ──
 just demo-initial
 ```
 
-Esto (1) escribe el batch `0001` en MinIO, (2) ejecuta el flow `lakehouse_ingest` en Kestra y espera a
+Esto (1) escribe el batch `0001` en RustFS, (2) ejecuta el flow `lakehouse_ingest` en Kestra y espera a
 que terminen los dos flows de dbt que dispara, y (3) crea los dashboards de Metabase. Mientras tanto,
 abrí Kestra → **Executions** y mirá cómo corre.
 
@@ -64,9 +64,14 @@ Cuando termine: `just check` debería estar todo en ✔.
 
 ## 2. Recorré cada sistema
 
-### 2.1 MinIO: los archivos
+### 2.1 RustFS: los archivos
 
-Entrá a http://localhost:9001 (minio / minio123).
+> **¿Por qué RustFS y no MinIO?** Este repo usaba MinIO, pero MinIO dejó de publicar sus imágenes de
+> Docker. [RustFS](https://github.com/rustfs/rustfs) es otro object storage open source (Apache 2.0) que habla
+> la misma API de S3: el código no cambió, solo el endpoint. Es exactamente lo que pasaría con AWS S3 de verdad.
+> Lección de ingeniería: depender de una API estándar (S3) y no de un producto te deja cambiar de proveedor.
+
+Entrá a http://localhost:9001/rustfs/console/ (lakehouse / lakehouse123).
 
 1. Bucket **`landing`** → `shop/customers/batch=0001/part-000.jsonl`. Es lo que "manda" el sistema
    fuente. Descargalo y abrilo: es un JSON por línea, con la columna `_op` (I/U/D, estilo CDC).
@@ -189,8 +194,8 @@ Son los mismos dashboards que Superset en `main`. Después:
 `just notebook` → `notebooks/explore_lakehouse.ipynb`. Corré las celdas en orden:
 
 1. `jupysql` contra Postgres y DuckDB (`%sql`, `%%sql`, cambiar de conexión por alias).
-2. Archivos de MinIO con `s3fs` + `pyarrow` (JSONL y Parquet).
-3. DuckDB leyendo MinIO directo con `httpfs` (`read_json_auto('s3://landing/...')`).
+2. Archivos de RustFS con `s3fs` + `pyarrow` (JSONL y Parquet).
+3. DuckDB leyendo RustFS directo con `httpfs` (`read_json_auto('s3://landing/...')`).
 4. Tablas Iceberg con `pyiceberg`: snapshots y time travel.
 
 > Al terminar con DuckDB, corré `%sql --close duck` para liberar el archivo (dbt necesita escribirlo).
@@ -281,7 +286,7 @@ Con `upsert`, Iceberg hace el *merge* en la tabla `raw` y se pierde la historia.
    categoría a partir de `fct_order_items` y `dim_products`). Corré `just dbt build --target postgres --select gold_revenue_by_category`
    y graficalo en Metabase con una SQL query.
 2. **Test propio.** Agregá en `models/gold/_gold.yml` un test `not_null` y uno `accepted_values` para tu modelo.
-3. **Romper el esquema a propósito.** Subí a MinIO (consola → `landing/shop/customers/batch=9999/`) un
+3. **Romper el esquema a propósito.** Subí a RustFS (consola → `landing/shop/customers/batch=9999/`) un
    Parquet donde `customer_id` sea texto. Corré `just ingest`. ¿Qué task falla en Kestra y con qué mensaje? ¿Por qué
    Iceberg no deja hacer ese cambio? (Después borrá la carpeta `batch=9999`).
 4. **SQL directo sobre archivos.** En Jupyter, contá cuántos eventos `D` (deletes) llegaron en todos los

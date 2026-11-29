@@ -2,7 +2,7 @@
 
 Pipeline de punta a punta para clase:
 
-**landing (JSONL/Parquet en MinIO) → _transfer operator_ → Apache Iceberg → dbt (bronze · silver · gold) en DuckDB y en Postgres → dashboards**
+**landing (JSONL/Parquet en RustFS) → _transfer operator_ → Apache Iceberg → dbt (bronze · silver · gold) en DuckDB y en Postgres → dashboards**
 
 La lógica de negocio es la misma en todas las ramas; lo único que cambia es el orquestador y la herramienta de BI:
 
@@ -14,7 +14,7 @@ La lógica de negocio es la misma en todas las ramas; lo único que cambia es el
 
 Todo se maneja con `just` (`just` a secas lista las recetas).
 
-> 👩‍🎓 **Estudiantes: empiecen por la [guía práctica](docs/guia-estudiantes.md)**: recorrido por cada sistema (MinIO, Kestra, Iceberg, dbt, Postgres, DuckDB, Metabase, Jupyter), laboratorio con los 4 escenarios y desafíos. Para comparar los tres orquestadores (o correrlos a la vez): [guía de orquestadores](https://github.com/aoelvp94/lewagon-iceberg-lakehouse/blob/main/docs/orquestadores.md).
+> 👩‍🎓 **Estudiantes: empiecen por la [guía práctica](docs/guia-estudiantes.md)**: recorrido por cada sistema (RustFS, Kestra, Iceberg, dbt, Postgres, DuckDB, Metabase, Jupyter), laboratorio con los 4 escenarios y desafíos. Para comparar los tres orquestadores (o correrlos a la vez): [guía de orquestadores](https://github.com/aoelvp94/lewagon-iceberg-lakehouse/blob/main/docs/orquestadores.md).
 
 ---
 
@@ -22,7 +22,7 @@ Todo se maneja con `just` (`just` a secas lista las recetas).
 
 ```mermaid
 flowchart LR
-    gen["scripts/generate_data.py<br/>(sistema fuente falso)"] -->|batch=000N| landing[(MinIO<br/>s3://landing/shop)]
+    gen["scripts/generate_data.py<br/>(sistema fuente falso)"] -->|batch=000N| landing[(RustFS<br/>s3://landing/shop)]
     landing -->|flow lakehouse_ingest| raw[(Iceberg raw.*<br/>s3://warehouse + catálogo SQL en Postgres)]
     raw -->|plugin iceberg de dbt-duckdb| duck[(DuckDB<br/>bronze · silver · gold)]
     raw -->|cli to-postgres| pgraw[(Postgres raw.*)]
@@ -36,7 +36,7 @@ flowchart LR
   * `lakehouse_ingest`: `prepare_catalog` (crea el catálogo una sola vez) y un `ForEach` sobre las 4 entidades, en paralelo.
   * `lakehouse_dbt_duckdb` y `lakehouse_dbt_postgres`: arrancan con un **Flow trigger** cuando la ingesta termina en `SUCCESS` (equivalente a los Assets de Airflow).
 * Cada task corre en un contenedor `lakehouse-runner:local` (Docker task runner) con el repo montado en `/app`: Kestra orquesta y el código sigue siendo el mismo.
-* **Iceberg**: catálogo SQL de pyiceberg guardado en Postgres; datos y metadata en MinIO. Cada batch = un snapshot (con la propiedad `lakehouse.batch-id`), lo que da idempotencia y _time travel_ por batch.
+* **Iceberg**: catálogo SQL de pyiceberg guardado en Postgres; datos y metadata en RustFS. Cada batch = un snapshot (con la propiedad `lakehouse.batch-id`), lo que da idempotencia y _time travel_ por batch.
 * **Dos motores, un proyecto dbt** (`include/dbt/shop`, targets `duckdb` y `postgres`):
   * DuckDB lee Iceberg **directo** → estilo _lakehouse_.
   * Postgres no lee Iceberg → se **copia** el snapshot actual al esquema `raw` → estilo _warehouse_ clásico.
@@ -66,7 +66,7 @@ erDiagram
 ## Arranque rápido
 
 ```bash
-just up             # Kestra + MinIO + Postgres + Metabase + Jupyter (+ imagen de tareas)
+just up             # Kestra + RustFS + Postgres + Metabase + Jupyter (+ imagen de tareas)
 just check          # ✔ / ✘ por cada sistema y cada capa de datos
 just demo-initial   # batch inicial → lakehouse_ingest → los 2 flows de dbt → dashboards de Metabase
 ```
@@ -77,11 +77,11 @@ just demo-initial   # batch inicial → lakehouse_ingest → los 2 flows de dbt 
 |---|---|---|
 | Kestra | http://localhost:8080 | admin@kestra.io / Admin1234 |
 | Metabase | http://localhost:3000 | admin@lewagon.example / LeWagon2026! |
-| MinIO | http://localhost:9001 | minio / minio123 |
+| RustFS | http://localhost:9001/rustfs/console/ | lakehouse / lakehouse123 |
 | Postgres (warehouse) | localhost:5433 | lakehouse / lakehouse |
 | Jupyter | http://localhost:8888 | sin token |
 
-> **¿Airflow (`main`) o Prefect corriendo al mismo tiempo?** `just side-by-side` mueve todos los puertos de este stack a 2xxxx (Kestra :28080, Metabase :23000, MinIO :29001, Postgres :25433, Jupyter :28888) y `just default-ports` los vuelve a los estándar.
+> **¿Airflow (`main`) o Prefect corriendo al mismo tiempo?** `just side-by-side` mueve todos los puertos de este stack a 2xxxx (Kestra :28080, Metabase :23000, RustFS :29001/rustfs/console/, Postgres :25433, Jupyter :28888) y `just default-ports` los vuelve a los estándar.
 
 ---
 
@@ -127,7 +127,7 @@ Para comparar con DuckDB: `just metabase-duckdb-driver` descarga el driver comun
 
 ## Jupyter
 
-`notebooks/explore_lakehouse.ipynb` (`just notebook`): consultas con `jupysql` a Postgres y DuckDB, archivos de MinIO con `s3fs` + `pyarrow`, DuckDB leyendo MinIO con `httpfs` y time travel con `pyiceberg`. `just notebook-check` ejecuta todo el notebook para verificar que sigue andando.
+`notebooks/explore_lakehouse.ipynb` (`just notebook`): consultas con `jupysql` a Postgres y DuckDB, archivos de RustFS con `s3fs` + `pyarrow`, DuckDB leyendo RustFS con `httpfs` y time travel con `pyiceberg`. `just notebook-check` ejecuta todo el notebook para verificar que sigue andando.
 
 ## Airflow vs Kestra (para la discusión)
 
@@ -150,8 +150,8 @@ Para comparar con DuckDB: `just metabase-duckdb-driver` descarga el driver comun
 │   ├── dbt/shop/              # proyecto dbt (bronze/silver/gold, 2 targets)
 │   └── data/                  # warehouse.duckdb (ignorado por git)
 ├── scripts/                   # generador, inspector de Iceberg, setup de Metabase, kestra_run (uv)
-├── notebooks/                 # Jupyter: jupysql, MinIO, pyiceberg
-├── infra/                     # init de Postgres/MinIO, plugins de Metabase, imagen de Jupyter
+├── notebooks/                 # Jupyter: jupysql, RustFS, pyiceberg
+├── infra/                     # init de Postgres/RustFS, plugins de Metabase, imagen de Jupyter
 ├── tests/                     # pytest (ingesta)
 ├── docker-compose.yml
 └── justfile

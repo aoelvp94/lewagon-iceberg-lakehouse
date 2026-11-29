@@ -27,9 +27,9 @@ from include.lakehouse.serve import iceberg_to_postgres
 def _landing():
     fs = fsspec.filesystem(
         "s3",
-        key=os.environ["MINIO_ROOT_USER"],
-        secret=os.environ["MINIO_ROOT_PASSWORD"],
-        client_kwargs={"endpoint_url": os.environ.get("MINIO_ENDPOINT", "http://minio:9000")},
+        key=os.environ["S3_ACCESS_KEY"],
+        secret=os.environ["S3_SECRET_KEY"],
+        client_kwargs={"endpoint_url": os.environ.get("S3_ENDPOINT", "http://rustfs:9000")},
     )
     return fs, os.environ.get("LANDING_URI", "s3://landing/shop").removeprefix("s3://")
 
