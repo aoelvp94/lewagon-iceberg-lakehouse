@@ -62,6 +62,13 @@ erDiagram
 
 ## Arranque rápido
 
+> **Si ya corriste la versión con MinIO:** cambiar el servicio por RustFS no copia los objetos del
+> volumen anterior. El catálogo Postgres puede seguir apuntando a archivos que RustFS todavía no tiene.
+> Para conservar la historia, copiá los objetos S3 y verificá el catálogo antes de ejecutar otra carga.
+> Para repetir las demos desde cero, hacé una copia de tus datos y usá `just nuke && just up`:
+> `just nuke` elimina los datos locales del stack. También podés usar otro proyecto Compose con
+> `COMPOSE_PROJECT_NAME` en `.env` y guardar aparte `include/data/warehouse.duckdb` antes de arrancarlo.
+
 ```bash
 just up           # Prefect server + runner + RustFS + Postgres + Streamlit + Jupyter
 just check        # ✔ / ✘ por cada sistema y cada capa de datos
